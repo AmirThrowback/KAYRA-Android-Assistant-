@@ -12,10 +12,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -39,7 +40,7 @@ class DuplexAudioEngine(
     fun captureMicFrames(
         isAssistantSpeaking: () -> Boolean,
         onBargeInDetected: () -> Unit
-    ): Flow<ByteArray> = callbackFlow {
+    ): Flow<ByteArray> = flow {
         val frameBytes = (sampleRateIn / 50) * 2 // 20ms frame @ 16kHz 16-bit mono = 640 bytes
         val minBuf = AudioRecord.getMinBufferSize(
             sampleRateIn,
@@ -54,6 +55,11 @@ class DuplexAudioEngine(
             maxOf(minBuf, frameBytes * 4)
         )
 
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            recorder.release()
+            return@flow
+        }
+
         if (AcousticEchoCanceler.isAvailable()) {
             aec = AcousticEchoCanceler.create(recorder.audioSessionId)?.apply { enabled = true }
         }
@@ -65,7 +71,7 @@ class DuplexAudioEngine(
         val buffer = ByteArray(frameBytes)
 
         try {
-            while (isActive) {
+            while (currentCoroutineContext().isActive) {
                 val read = recorder.read(buffer, 0, buffer.size)
                 if (read > 0) {
                     val rms = calculateNormalizedRms(buffer, read)
@@ -85,12 +91,16 @@ class DuplexAudioEngine(
                         consecutiveSpeechFrames = 0
                     }
 
-                    trySend(buffer.copyOf(read))
+                    emit(buffer.copyOf(read))
+                } else if (read < 0) {
+                    break
                 }
             }
         } finally {
             aec?.release()
+            aec = null
             noiseSuppressor?.release()
+            noiseSuppressor = null
             runCatching { recorder.stop() }
             recorder.release()
         }
