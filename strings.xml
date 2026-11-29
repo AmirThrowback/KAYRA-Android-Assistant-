@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">KAYRA</string>
+    <string name="accessibility_service_desc">KAYRA Voice Agent screen navigation, smart reply, and hands-free UI control.</string>
+</resources>
