@@ -1,0 +1,8 @@
+{
+  "name": "KAYRA",
+  "description": "Full-duplex AI voice and device assistant for Android powered by Gemini Multimodal Live API",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
